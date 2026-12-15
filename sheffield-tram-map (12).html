@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>SHULag hide and seek</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1c22">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{--bg:rgba(14,28,34,.92);--fg:#eaf4f6;--mut:#9fb6bd;--acc:#38bdf8;--line:rgba(255,255,255,.14);--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--fg)}
+  #map{position:absolute;inset:0;background:#0e1c22}
+  .glass{background:var(--bg);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.4)}
+  button{font:inherit;color:inherit;cursor:pointer}
+  svg.ic{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+  #title{position:absolute;z-index:1500;top:calc(10px + var(--sat));left:10px;padding:9px 15px;border-radius:999px;font-weight:700;font-size:15px;letter-spacing:.2px;display:flex;align-items:center;gap:8px}
+  #title i{width:10px;height:10px;border-radius:50%;background:var(--acc);box-shadow:0 0 10px var(--acc)}
+  #chip{position:absolute;z-index:1500;top:calc(10px + var(--sat));right:10px;padding:9px 14px;border-radius:999px;font-size:13px;display:flex;align-items:center;gap:8px}
+  #banner{position:absolute;z-index:1500;top:calc(58px + var(--sat));left:50%;transform:translateX(-50%);padding:10px 8px 10px 16px;border-radius:999px;font-size:14px;display:none;align-items:center;gap:10px;white-space:nowrap;max-width:calc(100% - 20px)}
+  #banner button{background:rgba(255,255,255,.12);border:0;border-radius:999px;padding:6px 12px}
+  #toast{position:absolute;z-index:2500;left:50%;bottom:calc(96px + var(--sab));transform:translateX(-50%);padding:10px 16px;border-radius:12px;font-size:14px;display:none;max-width:calc(100% - 24px);text-align:center}
+
+  #nav{position:absolute;z-index:1500;left:50%;bottom:calc(12px + var(--sab));transform:translateX(-50%);display:flex;gap:4px;padding:6px;border-radius:22px}
+  #nav button{background:none;border:0;border-radius:16px;padding:8px 6px;min-width:66px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--mut);position:relative}
+  #nav button.primary{background:var(--acc);color:#04202a;font-weight:700}
+  #nav button:active{background:rgba(255,255,255,.14)}
+  #nav .badge{position:absolute;top:2px;right:12px;background:var(--acc);color:#04202a;border-radius:99px;font-size:10px;font-weight:700;padding:0 5px;min-width:16px;text-align:center;display:none}
+
+  .leaflet-bottom{margin-bottom:calc(78px + var(--sab))}
+  .leaflet-control-zoom{border:0!important;box-shadow:0 4px 16px rgba(0,0,0,.4)!important}
+  .leaflet-control-zoom a{background:var(--bg)!important;color:var(--fg)!important;border:0!important;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+  .leaflet-control-attribution{background:rgba(14,28,34,.6)!important;color:#aac!important;font-size:10px}
+  .leaflet-control-attribution a{color:#8cc!important}
+
+  #wrap{position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,.5);display:none}
+  .sheet{position:absolute;left:0;right:0;bottom:0;max-height:84%;overflow:auto;padding:10px 18px calc(20px + var(--sab));border-radius:24px 24px 0 0;animation:up .22s ease-out}
+  @keyframes up{from{transform:translateY(40px);opacity:0}}
+  @media(min-width:700px){.sheet{left:50%;right:auto;width:430px;bottom:24px;border-radius:24px;transform:translateX(-50%);animation:none}}
+  .grab{width:40px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 10px}
+  .sheet section{display:none}.sheet section.on{display:block}
+  .sheet h2{margin:2px 0 12px;font-size:19px}
+  .lab{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);margin:14px 0 6px}
+  .hint{font-size:12.5px;color:var(--mut);line-height:1.45;margin:12px 0 0}
+  .seg{display:flex;gap:6px}
+  .seg button{flex:1;padding:12px 4px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.06);font-weight:600}
+  .seg button.on{background:var(--acc);border-color:var(--acc);color:#04202a}
+  .btns{display:flex;gap:8px;margin-top:18px}
+  .btn{flex:1;padding:13px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.08);font-weight:600}
+  .btn.primary{background:var(--acc);border-color:var(--acc);color:#04202a}
+  .btn.danger{color:#fca5a5}
+  .row{display:flex;align-items:center;gap:12px;padding:12px 2px;border-bottom:1px solid var(--line)}
+  .row:last-child{border:0}
+  .row .grow{flex:1}
+  button.row{width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left;font-size:15px}
+  .row small{color:var(--mut)}
+  input.sw{appearance:none;-webkit-appearance:none;width:46px;height:28px;border-radius:99px;background:rgba(255,255,255,.18);position:relative;transition:.2s;flex:none}
+  input.sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:.2s}
+  input.sw:checked{background:var(--acc)}input.sw:checked::after{left:21px}
+  input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+
+  .rdr{width:26px;height:26px;border-radius:50%;border:2px solid #fff;color:#fff;font:700 12px/22px system-ui;text-align:center;box-shadow:0 0 6px #000;flex:none}
+  .rdr.hit{background:#0a9d57}.rdr.miss{background:#d93636}
+
+  #bar{height:6px;background:rgba(255,255,255,.14);border-radius:3px;overflow:hidden;margin:4px 0 12px}
+  #bar div{height:100%;width:0;background:var(--acc);transition:width .3s}
+  .step{display:flex;align-items:center;gap:10px;padding:7px 0;color:var(--mut);font-size:14px}
+  .step .ic{width:18px;text-align:center;flex:none}
+  .step small{color:var(--mut);margin-left:auto;text-align:right;font-size:12px}
+  .step.loading{color:var(--fg);font-weight:600}
+  .step.done .ic{color:#4ade80}
+  .step.fail{color:#f87171}
+  .spin{display:inline-block;width:12px;height:12px;border:2px solid rgba(255,255,255,.3);border-top-color:var(--acc);border-radius:50%;animation:s .8s linear infinite}
+  @keyframes s{to{transform:rotate(360deg)}}
+  #status{color:#f87171;font-size:13px;margin-top:8px}
+  path.mask-stripes{fill:url(#stripePattern)}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <pattern id="stripePattern" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="16" height="16" fill="#12404c"/>
+      <rect width="16" height="8" fill="#0a2830"/>
+    </pattern>
+  </defs>
+</svg>
+<div id="map"></div>
+
+<div id="title" class="glass"><i></i>SHULag hide and seek</div>
+<button id="chip" class="glass"><span class="spin" id="chipSpin"></span><span id="chipTxt">Loading 0/5</span></button>
+<div id="banner" class="glass"><span>Tap the map to place your radar</span><button id="cancelPlace">Cancel</button></div>
+<div id="toast" class="glass"></div>
+
+<div id="nav" class="glass">
+  <button id="nRadar" class="primary"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l6-6"/></svg>Radar</button>
+  <button id="nList"><svg class="ic" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Radars<span class="badge" id="badge">0</span></button>
+  <button id="nLayers"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/></svg>Layers</button>
+  <button id="nSet"><svg class="ic" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Settings</button>
+</div>
+
+<div id="wrap">
+  <div class="sheet glass">
+    <div class="grab"></div>
+    <section id="sh-load">
+      <h2>Loading map data</h2>
+      <div id="bar"><div></div></div>
+      <div id="steps"></div>
+      <div id="status"></div>
+      <div class="btns"><button class="btn primary" id="retry" style="display:none">Retry loading</button></div>
+      <p class="hint">Routes and stops come from OpenStreetMap. They are saved on this device for 7 days so the next visit is faster.</p>
+    </section>
+    <section id="sh-new"></section>
+    <section id="sh-edit"></section>
+    <section id="sh-list"></section>
+    <section id="sh-layers"></section>
+    <section id="sh-set">
+      <h2>Settings</h2>
+      <div class="lab">Striped area opacity: <b id="ov">85</b>%</div>
+      <input id="opacity" type="range" min="0" max="100" step="5" value="85">
+      <div class="lab">Coverage</div>
+      <p class="hint" style="margin-top:0">Every tram stop has a fixed 250 m radius. Overlapping circles are joined into one zone; everything else is striped.</p>
+      <div class="btns"><button class="btn" id="reload">Clear saved data &amp; reload</button><button class="btn primary" data-close>Done</button></div>
+    </section>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@turf/turf@6.5.0/turf.min.js"></script>
+<script>
+const statusEl = document.getElementById('status');
+if(typeof L==='undefined'||typeof turf==='undefined'){
+  statusEl.textContent='Map libraries failed to load - check your internet connection and open this file directly in your browser.';
+  throw new Error('libs');
+}
+
+/* ---------- loading progress ---------- */
+const STEPS = {
+  tiles:  'Satellite map',
+  stops:  'Tram stops',
+  routes: 'Tram routes (download)',
+  draw:   'Drawing routes',
+  cover:  '250 m zone & stripes'
+};
+const stepState = {};
+const stepsEl = document.getElementById('steps');
+Object.keys(STEPS).forEach(k => {
+  stepsEl.insertAdjacentHTML('beforeend', `<div class="step" id="st-${k}"><span class="ic">○</span><span>${STEPS[k]}</span><small></small></div>`);
+  stepState[k] = {state:'wait'};
+});
+function setStep(k, state, note){
+  const st = stepState[k]; if(state==='loading' && st.state!=='loading') st.t0 = Date.now();
+  st.state = state; st.note = note || '';
+  renderStep(k); updateBar();
+}
+function renderStep(k){
+  const st = stepState[k], el = document.getElementById('st-'+k);
+  el.className = 'step ' + st.state;
+  el.querySelector('.ic').innerHTML = {wait:'○', loading:'<span class="spin"></span>', done:'✓', fail:'✗'}[st.state];
+  const secs = st.state==='loading' ? ' · '+Math.round((Date.now()-st.t0)/1000)+'s' : '';
+  el.querySelector('small').textContent = (st.note||'') + secs;
+}
+function updateBar(){
+  const ks = Object.keys(STEPS);
+  const done = ks.filter(k => stepState[k].state==='done').length;
+  const fail = ks.some(k => stepState[k].state==='fail');
+  const active = ks.filter(k => stepState[k].state==='loading').length * 0.4;
+  document.querySelector('#bar div').style.width = Math.min(100, (done+active)/ks.length*100) + '%';
+  document.getElementById('chipTxt').textContent = fail ? '⚠ Problem loading' : done===ks.length ? '✓ Ready' : `Loading ${done}/${ks.length}`;
+  document.getElementById('chipSpin').style.display = (fail || done===ks.length) ? 'none' : 'inline-block';
+}
+setInterval(() => Object.keys(STEPS).forEach(k => stepState[k].state==='loading' && renderStep(k)), 1000);
+
+/* ---------- map ---------- */
+const map = L.map('map', {zoomControl:false}).setView([53.3811, -1.4701], 12);
+L.control.zoom({position:'bottomright'}).addTo(map);
+
+const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+  maxZoom: 19, maxNativeZoom: 18, attribution: 'Tiles &copy; Esri'}).addTo(map);
+setStep('tiles','loading','loading tiles');
+let tilesDone = false;
+sat.on('load', () => { tilesDone = true; setStep('tiles','done'); });
+sat.on('loading', () => { if(!tilesDone && stepState.tiles.state!=='loading') setStep('tiles','loading','loading tiles'); });
+sat.on('tileerror', () => { stepState.tiles.note = 'some tiles failed'; });
+
+const overlays = [];
+const layerCtl = { addOverlay:(g,name) => overlays.push({g,name}) };
+L.control.scale({imperial:false}).addTo(map);
+
+/* ---------- tram overlays ---------- */
+const stopsGroup = L.featureGroup(), circlesGroup = L.featureGroup(), maskGroup = L.featureGroup();
+let stops = [];
+const ORDER = ['Blue route','Yellow route','Purple route','Tram-Train'];
+const lineGroups = {};
+
+function lineInfo(tags){
+  const n = ((tags.name||'')+' '+(tags.ref||'')+' '+(tags.colour||'')).toLowerCase();
+  if(n.includes('blue')) return ['Blue route', '#1f5fd6'];
+  if(n.includes('yellow')) return ['Yellow route', '#f2b600'];
+  if(n.includes('purple')) return ['Purple route', '#8a2be2'];
+  if(n.includes('train')) return ['Tram-Train', '#000000'];
+  return [tags.name || 'Tram route', tags.colour || '#e0457b'];
+}
+
+// Shift a path sideways by `off` pixels. Points that are too close are thinned and
+// each vertex uses a smoothed direction, so there are no loops. The side is decided
+// by the same direction rule for every route, so routes sharing track stay in order.
+function offsetPath(pts, z, off, minDist){
+  if(!off || pts.length<2) return pts;
+  const P = pts.map(ll => map.project(L.latLng(ll), z));
+  const Q = [P[0]];
+  for(let k=1;k<P.length-1;k++) if(P[k].distanceTo(Q[Q.length-1]) >= minDist) Q.push(P[k]);
+  const last = P[P.length-1];
+  if(last.distanceTo(Q[Q.length-1]) > 0.01) Q.push(last);
+  if(Q.length<2) return pts;
+  return Q.map((p,k) => {
+    const a = Q[Math.max(0,k-1)], b = Q[Math.min(Q.length-1,k+1)];
+    let tx=b.x-a.x, ty=b.y-a.y; const l=Math.hypot(tx,ty)||1; tx/=l; ty/=l;
+    let ang = Math.atan2(-ty,tx) - CUT; ang = ((ang%(2*Math.PI))+2*Math.PI)%(2*Math.PI);
+    if(ang>=Math.PI){ tx=-tx; ty=-ty; }
+    return map.unproject(L.point(p.x+ty*off, p.y-tx*off), z);
+  });
+}
+
+// Line width and spacing change with zoom so the lines never overlap
+function styleLines(){
+  const z = map.getZoom();
+  const w = z<=11 ? 2 : z<=13 ? 3 : z<=15 ? 4 : z<=17 ? 5 : 7;
+  const gap = w + 1.5;
+  const names = Object.keys(lineGroups).sort((a,b)=>{
+    const ia = ORDER.indexOf(a), ib = ORDER.indexOf(b);
+    return (ia<0?99:ia)-(ib<0?99:ib) || a.localeCompare(b);
+  });
+  names.forEach((n,i) => {
+    const off = (i-(names.length-1)/2)*gap;
+    lineGroups[n].group.eachLayer(pl => { pl.setStyle({weight:w}); pl.setLatLngs(offsetPath(pl._orig, z, off, Math.max(4, gap*2))); });
+  });
+}
+map.on('zoomend', styleLines);
+
+
+/* ---------- single centre line per route ---------- */
+// OSM draws each direction of track separately. Stretches that run within 12 m
+// of track already kept for the same route are dropped, leaving one line.
+const KX = 66400, KY = 111200, TOL = 12;   // metres per degree (lon, lat) at Sheffield
+function densify(pts, step=8){
+  const out = [];
+  for(let i=0;i<pts.length-1;i++){
+    const a=pts[i], b=pts[i+1], d=Math.hypot((b[1]-a[1])*KX,(b[0]-a[0])*KY), n=Math.max(1,Math.ceil(d/step));
+    for(let k=0;k<n;k++) out.push([a[0]+(b[0]-a[0])*k/n, a[1]+(b[1]-a[1])*k/n]);
+  }
+  out.push(pts[pts.length-1]);
+  return out;
+}
+const cellOf = p => [Math.floor(p[1]*KX/TOL), Math.floor(p[0]*KY/TOL)];
+function simplifyWay(g, pts){
+  const grid = g.grid ||= new Map();
+  const dp = densify(pts);
+  const near = dp.map(p => {
+    const [cx,cy] = cellOf(p);
+    for(let x=-1;x<=1;x++) for(let y=-1;y<=1;y++){
+      const arr = grid.get((cx+x)+','+(cy+y));
+      if(arr && arr.some(q => Math.hypot((q[1]-p[1])*KX,(q[0]-p[0])*KY) < TOL)) return true;
+    }
+    return false;
+  });
+  dp.forEach((p,i) => { if(!near[i]){ const [cx,cy]=cellOf(p), k=cx+','+cy; (grid.get(k) || grid.set(k,[]).get(k)).push(p); } });
+  const keep = dp.map((_,i) => !near[i] || (i>0 && !near[i-1]) || (i<dp.length-1 && !near[i+1]));
+  const runs = []; let cur = [];
+  dp.forEach((p,i) => { if(keep[i]) cur.push(p); else { if(cur.length>1) runs.push(cur); cur = []; } });
+  if(cur.length>1) runs.push(cur);
+  return runs;
+}
+
+// Join pieces whose ends meet (or are within 25 m) into continuous lines
+function joinRuns(runs, maxGap=25){
+  const chains = runs.map(r => r.slice());
+  const gap = (p,q) => Math.hypot((p[1]-q[1])*KX,(p[0]-q[0])*KY);
+  for(;;){
+    let best = null, bd = maxGap;
+    for(let i=0;i<chains.length;i++) for(let j=i+1;j<chains.length;j++){
+      const A=chains[i], B=chains[j];
+      [[A[A.length-1],B[0],0],[A[A.length-1],B[B.length-1],1],[A[0],B[0],2],[A[0],B[B.length-1],3]].forEach(([p,q,t]) => {
+        const d = gap(p,q); if(d<bd){ bd=d; best=[i,j,t]; }
+      });
+    }
+    if(!best) break;
+    const [i,j,t] = best; let A=chains[i], B=chains[j];
+    if(t===1) B=B.slice().reverse();
+    else if(t===2) A=A.slice().reverse();
+    else if(t===3){ A=A.slice().reverse(); B=B.slice().reverse(); }
+    chains[i] = A.concat(B); chains.splice(j,1);
+  }
+  return chains;
+}
+
+// Direction (mod 180°) with the least track: the "which side is left" rule flips
+// there, so lines rarely cross over each other.
+let CUT = 0;
+function findQuietAngle(chains){
+  const bins = new Array(36).fill(0);
+  chains.forEach(c => { for(let i=0;i<c.length-1;i++){
+    const dx=(c[i+1][1]-c[i][1])*KX, dy=(c[i+1][0]-c[i][0])*KY, len=Math.hypot(dx,dy);
+    const a=((Math.atan2(dy,dx)%Math.PI)+Math.PI)%Math.PI; bins[Math.min(35,Math.floor(a/Math.PI*36))] += len;
+  }});
+  let bi=0, bv=Infinity;
+  for(let i=0;i<36;i++){ const v=bins[(i+35)%36]+bins[i]+bins[(i+1)%36]; if(v<bv){ bv=v; bi=i; } }
+  return (bi+0.5)/36*Math.PI;
+}
+
+const nextFrame = () => new Promise(r => setTimeout(r, 30));
+
+let stripeOpacity = 0.85;
+let baseZone = null;
+const WORLD = turf.bboxPolygon([-180,-85,180,85]);
+const radars = [];
+
+async function rebuildCoverage(){
+  setStep('cover','loading','calculating');
+  await nextFrame();
+  if(!stops.length){ baseZone = null; updateMask(); setStep('cover','fail','no stops'); return; }
+  const circles = stops.map(s => turf.circle([s.lon,s.lat], 0.25, {steps:48, units:'kilometers'}));
+  let union = circles[0];
+  for(let i=1;i<circles.length;i++) union = turf.union(union, circles[i]);
+  baseZone = union;   // overlapping circles joined into one zone
+  updateMask();
+  setStep('cover','done', stops.length+' stops');
+}
+
+// Open (un-striped) area = 250 m zone, then each radar in turn:
+// Hit keeps only what is inside its circle; Miss removes what is inside its circle.
+function updateMask(){
+  circlesGroup.clearLayers(); maskGroup.clearLayers();
+  let A = baseZone;
+  for(const r of radars){
+    if(!A) break;
+    const c = turf.circle([r.lon,r.lat], r.r/1000, {steps:64, units:'kilometers'});
+    A = r.type==='hit' ? turf.intersect(A, c) : turf.difference(A, c);
+  }
+  if(A) L.geoJSON(A, {style:{color:'#12404c', weight:2.5, fill:false}, interactive:false}).addTo(circlesGroup);
+  const mask = A ? turf.difference(WORLD, A) : WORLD;
+  L.geoJSON(mask, {className:'mask-stripes', style:{stroke:false, className:'mask-stripes', fillColor:'#12404c', fillOpacity:stripeOpacity}, interactive:false}).addTo(maskGroup);
+}
+
+/* ---------- sheets (popups) ---------- */
+const wrap = document.getElementById('wrap');
+let curSheet = null;
+function openSheet(id){
+  curSheet = id;
+  document.querySelectorAll('.sheet section').forEach(x => x.classList.toggle('on', x.id==='sh-'+id));
+  wrap.style.display = 'block';
+}
+function closeSheet(id){ if(id && curSheet!==id) return; curSheet = null; wrap.style.display = 'none'; }
+wrap.addEventListener('click', e => { if(e.target===wrap) closeSheet(); });
+document.getElementById('chip').onclick = () => openSheet('load');
+let toastTimer;
+function toast(msg){ const t = document.getElementById('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.style.display='none', 2800); }
+
+/* ---------- radars ---------- */
+const radarGroup = L.featureGroup().addTo(map);
+layerCtl.addOverlay(radarGroup, 'Radars');
+let radarId = 0, placing = false, editing = null;
+const SIZES = [500,1000,2000,5000];
+const fmtSize = m => m>=1000 ? (m/1000)+' km' : m+' m';
+const newRadar = {type:'hit', r:1000};
+const TYPE_OPTS = [['hit','Hit'],['miss','Miss']], SIZE_OPTS = SIZES.map(m => [m, fmtSize(m)]);
+const seg = (key, opts, cur) => `<div class="seg" data-k="${key}">${opts.map(([v,l]) => `<button data-v="${v}" class="${String(v)===String(cur)?'on':''}">${l}</button>`).join('')}</div>`;
+const HINT = '<p class="hint"><b>Hit</b> stripes everything outside the circle (apart from what is already open). <b>Miss</b> stripes the area inside the circle. Radars apply in the order they were placed.</p>';
+const radarIcon = r => L.divIcon({className:'', html:`<div class="rdr ${r.type}">${r.id}</div>`, iconSize:[26,26], iconAnchor:[13,13]});
+
+function styleRadar(r){
+  r.circle.setStyle({color:'#12404c', weight:3});
+  r.circle.setRadius(r.r);
+  r.marker.setIcon(radarIcon(r));
+  r.marker.bindTooltip(`Radar ${r.id}: ${r.type==='hit'?'Hit':'Miss'}, ${fmtSize(r.r)}`);
+}
+function updateBadge(){ const b = document.getElementById('badge'); b.textContent = radars.length; b.style.display = radars.length ? 'block' : 'none'; }
+function addRadar(ll){
+  const r = {id:++radarId, lat:ll.lat, lon:ll.lng, r:newRadar.r, type:newRadar.type};
+  r.circle = L.circle(ll, {radius:r.r, fill:false, interactive:false});
+  r.marker = L.marker(ll, {draggable:true});
+  r.marker.on('drag', e => r.circle.setLatLng(e.latlng));
+  r.marker.on('dragend', e => { const p = e.target.getLatLng(); r.lat = p.lat; r.lon = p.lng; updateMask(); });
+  r.marker.on('click', () => openEditSheet(r));
+  radarGroup.addLayer(r.circle); radarGroup.addLayer(r.marker);
+  radars.push(r); styleRadar(r); updateBadge(); updateMask();
+  toast(`Radar ${r.id} placed – tap it to edit, drag to move`);
+}
+function removeRadar(r){
+  radarGroup.removeLayer(r.circle); radarGroup.removeLayer(r.marker);
+  radars.splice(radars.indexOf(r), 1); updateBadge(); updateMask();
+}
+function openNewSheet(){
+  editing = null;
+  document.getElementById('sh-new').innerHTML = `<h2>New radar</h2>
+    <div class="lab">Type</div>${seg('type', TYPE_OPTS, newRadar.type)}
+    <div class="lab">Size</div>${seg('r', SIZE_OPTS, newRadar.r)}${HINT}
+    <div class="btns"><button class="btn" data-close>Cancel</button><button class="btn primary" data-place>Place on map</button></div>`;
+  openSheet('new');
+}
+function openEditSheet(r){
+  editing = r;
+  document.getElementById('sh-edit').innerHTML = `<h2>Radar ${r.id}</h2>
+    <div class="lab">Type</div>${seg('type', TYPE_OPTS, r.type)}
+    <div class="lab">Size</div>${seg('r', SIZE_OPTS, r.r)}${HINT}
+    <div class="btns"><button class="btn danger" data-del>Delete</button><button class="btn primary" data-close>Done</button></div>`;
+  openSheet('edit');
+}
+function openListSheet(){
+  document.getElementById('sh-list').innerHTML = `<h2>Radars</h2>` + (radars.length
+    ? radars.map(r => `<button class="row" data-edit="${r.id}"><span class="rdr ${r.type}">${r.id}</span><span class="grow">${r.type==='hit'?'Hit':'Miss'} · ${fmtSize(r.r)}</span><small>Edit ›</small></button>`).join('')
+    : `<p class="hint">No radars yet. Tap <b>Radar</b> to place one.</p>`)
+    + `<div class="btns">${radars.length?'<button class="btn danger" data-clear>Clear all</button>':''}<button class="btn primary" data-new>+ New radar</button></div>`;
+  openSheet('list');
+}
+function openLayersSheet(){
+  const list = overlays.slice().sort((a,b) => (b.name.includes('■')) - (a.name.includes('■')));
+  document.getElementById('sh-layers').innerHTML = `<h2>Layers</h2>
+    <div class="row"><span class="grow">Satellite imagery</span><small>always on</small></div>` +
+    list.map((o,i) => `<label class="row"><span class="grow">${o.name}</span><input type="checkbox" class="sw" data-ov="${overlays.indexOf(o)}"${map.hasLayer(o.g)?' checked':''}></label>`).join('') +
+    `<div class="btns"><button class="btn primary" data-close>Done</button></div>`;
+  openSheet('layers');
+}
+function startPlacing(){
+  placing = true; closeSheet();
+  document.getElementById('banner').style.display = 'flex';
+  map.getContainer().style.cursor = 'crosshair';
+}
+function stopPlacing(){
+  placing = false;
+  document.getElementById('banner').style.display = 'none';
+  map.getContainer().style.cursor = '';
+}
+document.getElementById('cancelPlace').onclick = stopPlacing;
+map.on('click', e => { if(placing){ addRadar(e.latlng); stopPlacing(); } });
+
+document.getElementById('nRadar').onclick = openNewSheet;
+document.getElementById('nList').onclick = openListSheet;
+document.getElementById('nLayers').onclick = openLayersSheet;
+document.getElementById('nSet').onclick = () => openSheet('set');
+
+document.querySelector('.sheet').addEventListener('click', e => {
+  const b = e.target.closest('.seg button');
+  if(b){
+    const k = b.parentNode.dataset.k, v = b.dataset.v, inEdit = b.closest('section').id==='sh-edit';
+    const t = inEdit ? editing : newRadar;
+    t[k] = k==='r' ? +v : v;
+    b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x===b));
+    if(inEdit){ styleRadar(editing); updateMask(); }
+    return;
+  }
+  if(e.target.closest('[data-close]')) return closeSheet();
+  if(e.target.closest('[data-place]')) return startPlacing();
+  if(e.target.closest('[data-del]')){ const r = editing; closeSheet(); removeRadar(r); return toast(`Radar ${r.id} deleted`); }
+  const ed = e.target.closest('[data-edit]'); if(ed) return openEditSheet(radars.find(r => r.id === +ed.dataset.edit));
+  if(e.target.closest('[data-new]')) return openNewSheet();
+  if(e.target.closest('[data-clear]')){ radars.slice().forEach(removeRadar); return openListSheet(); }
+});
+document.querySelector('.sheet').addEventListener('change', e => {
+  if(e.target.dataset.ov===undefined) return;
+  const o = overlays[+e.target.dataset.ov];
+  e.target.checked ? map.addLayer(o.g) : map.removeLayer(o.g);
+});
+
+const rawStops = [];
+function addStop(lat, lon, name){ rawStops.push({lat, lon, name: name || ''}); }
+
+// Merge platforms into one station: within 120 m, or same name within 400 m
+function styleStops(){
+  const z = map.getZoom(), r = Math.max(4, Math.round((z-9)*1.7)), w = z>=16 ? 3.5 : 2.5;
+  stopsGroup.eachLayer(m => { m.setStyle({weight:w}); m.setRadius(r); });
+}
+map.on('zoomend', () => styleStops());
+function mergeStops(){
+  const norm = n => n.toLowerCase().replace(/\b(tram|stop|station|platform|supertram)\b/g,'').replace(/[^a-z0-9]/g,'');
+  const dist = (a,b) => map.distance([a.lat,a.lon],[b.lat,b.lon]);
+  const parent = rawStops.map((_,i)=>i);
+  const find = i => parent[i]===i ? i : (parent[i]=find(parent[i]));
+  for(let i=0;i<rawStops.length;i++) for(let j=i+1;j<rawStops.length;j++){
+    const a=rawStops[i], b=rawStops[j], d=dist(a,b);
+    const sameName = a.name && b.name && norm(a.name)!=='' && norm(a.name)===norm(b.name);
+    if(d<120 || (sameName && d<400)) parent[find(i)] = find(j);
+  }
+  const groups = {};
+  rawStops.forEach((p,i)=>{ (groups[find(i)] ||= []).push(p); });
+  stops = Object.values(groups).map(g => ({
+    lat: g.reduce((t,p)=>t+p.lat,0)/g.length,
+    lon: g.reduce((t,p)=>t+p.lon,0)/g.length,
+    name: (g.find(p=>p.name)||{}).name || 'Tram stop'
+  }));
+  stopsGroup.clearLayers();
+  stops.forEach(s => L.circleMarker([s.lat,s.lon], {radius:6, color:'#ffffff', weight:2.5, fillColor:'#000000', fillOpacity:1})
+    .bindTooltip(s.name).addTo(stopsGroup));
+  styleStops();
+}
+
+/* ---------- data loading ---------- */
+const SERVERS = ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
+const BBOX = '53.28,-1.62,53.46,-1.25';
+
+async function overpass(q, key, step){
+  try{
+    const c = JSON.parse(localStorage.getItem(key)||'null');
+    if(c && Date.now()-c.t < 7*864e5){ setStep(step,'loading','reading saved copy'); await nextFrame(); return {data:c.d, cached:true}; }
+  }catch(e){}
+  const errs = [];
+  for(let attempt=0; attempt<3; attempt++){
+    setStep(step,'loading',`downloading (try ${attempt+1}/3)`);
+    const ctrls = [];
+    try{
+      const data = await Promise.any(SERVERS.map(async s => {
+        const ctrl = new AbortController(); ctrls.push(ctrl);
+        const timer = setTimeout(()=>ctrl.abort(), 45000);
+        try{
+          const res = await fetch(s+'?data='+encodeURIComponent(q), {signal: ctrl.signal});
+          if(!res.ok) throw new Error(new URL(s).hostname+' HTTP '+res.status);
+          const txt = await res.text();
+          if(txt.trim().startsWith('<')) throw new Error(new URL(s).hostname+' returned an error page (overloaded)');
+          return JSON.parse(txt);
+        } finally { clearTimeout(timer); }
+      }));
+      ctrls.forEach(c=>c.abort());
+      try{ localStorage.setItem(key, JSON.stringify({t:Date.now(), d:data})); }catch(e){}
+      return {data, cached:false};
+    }catch(e){
+      (e.errors||[e]).forEach(x=>errs.push(x.name==='AbortError' ? 'timed out' : x.message));
+      if(attempt<2){ setStep(step,'loading',`retrying (try ${attempt+2}/3)`); await new Promise(r=>setTimeout(r, 1500*(attempt+1))); }
+    }
+  }
+  throw new Error([...new Set(errs)].slice(0,3).join('; '));
+}
+
+async function load(){
+  maskGroup.addTo(map); circlesGroup.addTo(map); stopsGroup.addTo(map);
+  layerCtl.addOverlay(maskGroup, 'Striped (excluded) area');
+  layerCtl.addOverlay(circlesGroup, '250 m coverage zone');
+  layerCtl.addOverlay(stopsGroup, 'Tram stops');
+  const failed = [];
+
+  try{
+    const {data:d, cached} = await overpass(`[out:json][timeout:40];(node["railway"="tram_stop"](${BBOX});node["railway"="station"]["tram"="yes"](${BBOX}););out;`, 'shefStops1', 'stops');
+    d.elements.forEach(el => addStop(el.lat, el.lon, (el.tags||{}).name));
+    mergeStops();
+    setStep('stops','done', cached ? 'saved copy' : stops.length+' stops');
+    await rebuildCoverage();
+  }catch(e){ setStep('stops','fail'); setStep('cover','fail'); failed.push('stops: '+e.message); }
+
+  try{
+    const {data:d, cached} = await overpass(`[out:json][timeout:60];rel["route"="tram"](${BBOX})->.r;.r out body;way(r.r);out geom qt;`, 'shefLines2', 'routes');
+    setStep('routes','done', cached ? 'saved copy' : '');
+    setStep('draw','loading','building lines');
+    await nextFrame();
+    const ways = {};
+    d.elements.forEach(el => { if(el.type==='way' && el.geometry) ways[el.id] = el.geometry; });
+    d.elements.forEach(el => {
+      if(el.type!=='relation') return;
+      const [label, colour] = lineInfo(el.tags||{});
+      const g = lineGroups[label] ||= {colour, group:L.featureGroup(), seen:new Set()};
+      (el.members||[]).forEach(m => {
+        if(m.type!=='way' || !ways[m.ref] || /stop|platform/.test(m.role||'') || g.seen.has(m.ref)) return;
+        g.seen.add(m.ref);
+        (g.runs ||= []).push(...simplifyWay(g, ways[m.ref].map(p=>[p.lat,p.lon])));
+      });
+    });
+    Object.keys(lineGroups).forEach(n => { lineGroups[n].chains = joinRuns(lineGroups[n].runs || []); });
+    CUT = findQuietAngle(Object.values(lineGroups).flatMap(g => g.chains));
+    Object.keys(lineGroups).forEach(n => {
+      const g = lineGroups[n];
+      g.chains.forEach(c => { const pl = L.polyline(c, {color:g.colour, weight:4, opacity:1}).bindTooltip(n); pl._orig = c; pl.addTo(g.group); });
+    });
+    const names = Object.keys(lineGroups).sort((a,b)=>(ORDER.indexOf(a)<0?99:ORDER.indexOf(a))-(ORDER.indexOf(b)<0?99:ORDER.indexOf(b)));
+    names.forEach(n => {
+      lineGroups[n].group.addTo(map);
+      layerCtl.addOverlay(lineGroups[n].group, `<span style="color:${lineGroups[n].colour};text-shadow:0 0 1px #888">■</span> ${n}`);
+    });
+    styleLines();
+    circlesGroup.bringToFront(); stopsGroup.bringToFront();
+    setStep('draw','done', names.length+' routes');
+  }catch(e){ setStep('routes','fail'); setStep('draw','fail'); failed.push('routes: '+e.message); }
+
+  if(failed.length){
+    statusEl.textContent = 'Could not load '+failed.join(' | ')+'. The free OpenStreetMap data servers are busy or blocked on this network.';
+    document.getElementById('retry').style.display = 'block';
+  } else setTimeout(() => closeSheet('load'), 700);
+}
+
+document.getElementById('retry').onclick = () => location.reload();
+document.getElementById('opacity').oninput = e => {
+  document.getElementById('ov').textContent = e.target.value;
+  stripeOpacity = e.target.value/100;
+  maskGroup.eachLayer(l => l.setStyle && l.setStyle({fillOpacity:stripeOpacity}));
+};
+document.getElementById('reload').onclick = () => { ['shefStops1','shefLines2'].forEach(k => { try{ localStorage.removeItem(k); }catch(e){} }); location.reload(); };
+openSheet('load');
+load();
+</script>
+</body>
+</html>
